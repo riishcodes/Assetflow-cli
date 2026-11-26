@@ -1,8 +1,6 @@
 /*
  * Copyright (c) 2026 AssetFlow.
- *
- * Licensed under the AssetFlow Community License.
- * Commercial use requires a commercial license.
+ * SPDX-License-Identifier: MIT
  *
  * https://flow.riish.in
  */
@@ -10,14 +8,21 @@ import { Command } from 'commander';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { loadConfig, mergeConfig } from './config/manager.js';
-import { scanDirectories, type ScannedFile } from './core/scanner.js';
+import { getDefaultConfig } from './config/schema.js';
+import { scanDirectories, scanProject, type ScannedFile } from './core/scanner.js';
 import { optimizeImage, type OptimizationResult } from './core/optimizer.js';
 import { runDoctorAudit } from './core/doctor-engine.js';
-import { readCache, writeCache, compareCache } from './core/cache-manager.js';
+import { readCache, writeCache, compareCache, type CachedOutput } from './core/cache-manager.js';
 import { getChangedFiles } from './core/changed.js';
+import { getCacheFingerprint } from './core/fingerprint.js';
+import { AssetFlowError, isAssetFlowError } from './core/errors.js';
+import { acquireCacheLock } from './core/lock.js';
+import { buildEnvelope, sortRows } from './utils/envelope.js';
+import { evaluateBudgets, shouldFailCheck, formatBytes, type SizedFile } from './core/budget.js';
 import { startWatcher } from './core/watch.js';
 import { exportReportJson } from './utils/report-exporter.js';
 import { compileSummary, formatSize } from './utils/metrics.js';
+import { getToolVersion } from './utils/version.js';
 import * as logger from './utils/logger.js';
 import chalk from 'chalk';
 
@@ -84,22 +89,9 @@ async function processInParallel<T, R>(
   return results;
 }
 
-// Utility to retrieve version from package.json
-async function getPackageVersion(projectRoot: string): Promise<string> {
-  try {
-    const pkgPath = path.join(projectRoot, 'package.json');
-    const raw = await fs.readFile(pkgPath, 'utf8');
-    const pkg = JSON.parse(raw);
-    return pkg.version || '1.0.0';
-  } catch {
-    return '1.0.0';
-  }
-}
-
 export async function runCli(argv: string[], projectRoot: string): Promise<void> {
   const program = new Command();
-  const version = await getPackageVersion(projectRoot);
-
+  const version = await getToolVersion();
   program
     .name('assetflow')
     .description('Install once. Never think about image optimization again.')
@@ -124,6 +116,7 @@ export async function runCli(argv: string[], projectRoot: string): Promise<void>
     .option('-q, --quality <number>', 'Override target compression quality (1-100)', (val) => parseInt(val, 10))
     .option('-p, --preset <balanced|quality|compression>', 'Compression presets')
     .option('--force', 'Force reprocessing of all files, ignoring cached checksum hashes')
+    .option('--json', 'Print a stable machine-readable envelope to stdout')
     .option('--no-animations', 'Disable startup animations and live progress bars');
 
   // Default optimize action
@@ -165,38 +158,205 @@ export async function runCli(argv: string[], projectRoot: string): Promise<void>
       await handleReportCommand(projectRoot, { ...program.opts(), ...cmdOptions });
     });
 
+  // Check command (CI gate)
+  program
+    .command('check')
+    .description('Fail when image weight exceeds the frozen budget')
+    .option('--json', 'Print a stable machine-readable envelope to stdout')
+    .option('--fail-on <severity>', 'Lowest severity that fails the check (error|warning)')
+    .action(async (cmdOptions) => {
+      await handleCheckCommand(projectRoot, { ...program.opts(), ...cmdOptions });
+    });
+
   // Init command
   program
     .command('init')
-    .description('Initialize assetflow.config.json with default settings')
-    .action(async () => {
-      await handleInitCommand(projectRoot);
+    .description("Freeze today's image budget into assetflow.config.json")
+    .option('--force', 'Overwrite an existing assetflow.config.json')
+    .option('--json', 'Print the computed budget to stdout')
+    .action(async (cmdOptions) => {
+      await handleInitCommand(projectRoot, { ...program.opts(), ...cmdOptions });
     });
 
-  await program.parseAsync(argv);
+  try {
+    await program.parseAsync(argv);
+  } catch (error: unknown) {
+    if (isAssetFlowError(error)) {
+      logger.printError(error.format());
+      console.log(`  ${chalk.gray(`hint: ${error.hint}`)}`);
+      process.exitCode = error.exitCode;
+      return;
+    }
+    logger.printError(error instanceof Error ? error.message : String(error));
+    process.exitCode = 2;
+  }
 }
 
 /**
  * Handles the "init" command flow.
  */
-async function handleInitCommand(projectRoot: string): Promise<void> {
-  logger.renderBrandingHeader();
+async function handleInitCommand(projectRoot: string, options: any = {}): Promise<void> {
+  if (!options.json) logger.renderBrandingHeader();
+
   const configPath = path.join(projectRoot, 'assetflow.config.json');
-  try {
-    await fs.access(configPath);
-    logger.printWarning('assetflow.config.json already exists.');
-  } catch {
-    const defaultConfig = {
-      format: 'webp',
-      quality: 80,
-      preset: 'balanced',
-      responsive: false,
-      deleteOriginal: false,
-      keepMetadata: false
-    };
-    await fs.writeFile(configPath, JSON.stringify(defaultConfig, null, 2), 'utf8');
-    logger.printSuccess('Created assetflow.config.json with sensible defaults.');
+  const exists = await fs.access(configPath).then(() => true).catch(() => false);
+
+  if (exists && !options.force) {
+    if (options.json) {
+      console.log(JSON.stringify({ ok: false, wrote: false, reason: 'exists', configPath }, null, 2));
+    } else {
+      logger.printWarning('assetflow.config.json already exists; re-run with --force to freeze a new budget.');
+    }
+    return;
   }
+
+  // The ratchet: today's tree becomes the ceiling, so adopting the gate never
+  // requires a cleanup project. Existing debt is frozen, not dumped on the team.
+  const defaults = getDefaultConfig();
+  const scan = await scanProject(projectRoot, defaults);
+
+  let totalBytes = 0;
+  const sizes: number[] = [];
+  for (const file of scan.files) {
+    try {
+      const stats = await fs.stat(file.absolutePath);
+      if (!stats.isFile()) continue;
+      totalBytes += stats.size;
+      sizes.push(stats.size);
+    } catch {
+      // A file that vanished mid-scan does not belong in the baseline.
+    }
+  }
+
+  sizes.sort((a, b) => a - b);
+  const p95 = sizes.length > 0
+    ? sizes[Math.max(0, Math.ceil(sizes.length * 0.95) - 1)]
+    : 0;
+  const maxFileBytes = Math.max(512 * 1024, Math.ceil(p95 / 1024) * 1024);
+
+  const config = {
+    format: defaults.format,
+    quality: defaults.quality,
+    preset: defaults.preset,
+    responsive: defaults.responsive,
+    deleteOriginal: defaults.deleteOriginal,
+    keepMetadata: defaults.keepMetadata,
+    colorProfile: defaults.colorProfile,
+    budgets: { totalBytes, maxFileBytes, requireModernFormat: false, ignore: [] },
+    check: { failOn: 'error', ignore: [] },
+  };
+
+  await fs.writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+
+  if (options.json) {
+    console.log(JSON.stringify({
+      ok: true,
+      wrote: true,
+      configPath,
+      images: sizes.length,
+      totalBytes,
+      maxFileBytes,
+      skippedOutsideRoot: scan.skippedOutsideRoot,
+    }, null, 2));
+    return;
+  }
+
+  logger.printSuccess('Created assetflow.config.json with a frozen budget.');
+  console.log(`  ${chalk.gray("Budget set to today's")} ${chalk.white(formatBytes(totalBytes))} ${chalk.gray('across')} ${chalk.white(String(sizes.length))} ${chalk.gray('image(s).')}`);
+  console.log(`  ${chalk.gray('The gate only fails if a pull request makes it bigger.')}`);
+  console.log(`  ${chalk.gray('Per-file ceiling:')} ${chalk.white(formatBytes(maxFileBytes))}`);
+  console.log('');
+  console.log(`  ${chalk.gray('Next:')} ${chalk.white('npx assetflow-cli@latest check')}`);
+  console.log('');
+}
+
+/**
+ * Handles the "check" command: the CI gate. Exit 1 means findings, 2 means the
+ * tool could not run, 0 means the budget holds.
+ */
+async function handleCheckCommand(projectRoot: string, options: any): Promise<void> {
+  const config = await loadConfig(projectRoot, options.config);
+  const scan = await scanProject(projectRoot, config);
+
+  const files: SizedFile[] = [];
+  for (const file of scan.files) {
+    try {
+      const stats = await fs.stat(file.absolutePath);
+      if (!stats.isFile()) continue;
+      files.push({ relativePath: file.relativePath, bytes: stats.size, extension: file.extension });
+    } catch {
+      // Unreadable entries are reported by the scanner, not counted in the budget.
+    }
+  }
+
+  const report = evaluateBudgets(files, config);
+  const failOn = options.failOn === 'warning' ? 'warning' : config.check.failOn;
+  const failed = shouldFailCheck(report, failOn);
+  const exitCode = failed ? 1 : 0;
+
+  if (options.json) {
+    const envelope = await buildEnvelope({
+      command: 'check',
+      exitCode,
+      summary: {
+        images: report.images,
+        totalBytes: report.totalBytes,
+        budget: config.budgets.totalBytes ?? null,
+        maxFileBytes: config.budgets.maxFileBytes ?? null,
+        failOn,
+        failed,
+        perDirectory: report.perDirectory,
+        skippedOutsideRoot: scan.skippedOutsideRoot,
+      },
+      results: report.violations.map((violation) => ({
+        rule: violation.rule,
+        severity: violation.severity,
+        file: violation.file ?? null,
+        message: violation.message,
+        actual: violation.actual,
+        limit: violation.limit ?? null,
+      })),
+      warnings: report.violations
+        .filter((violation) => violation.severity === 'warning')
+        .map((violation) => violation.message),
+    });
+    console.log(JSON.stringify(envelope, null, 2));
+    process.exitCode = exitCode;
+    return;
+  }
+
+  logger.renderCompactHeader(await getToolVersion());
+  console.log(`  ${chalk.bold('Image Budget Check')}`);
+  console.log('');
+  const budget = config.budgets.totalBytes;
+  console.log(
+    `  ${chalk.gray('Total'.padEnd(16))} ${chalk.white(formatBytes(report.totalBytes))}` +
+    (budget !== undefined ? ` ${chalk.gray(`/ ${formatBytes(budget)} budget`)}` : ` ${chalk.gray('(no budget set)')}`)
+  );
+  console.log(`  ${chalk.gray('Images'.padEnd(16))} ${chalk.white(String(report.images))}`);
+  console.log(`  ${chalk.gray('Fail on'.padEnd(16))} ${chalk.white(failOn)}`);
+  console.log('');
+
+  if (scan.skippedOutsideRoot.length > 0) {
+    logger.printWarning(`Skipped ${scan.skippedOutsideRoot.length} path(s) outside the project root.`);
+    console.log('');
+  }
+
+  if (report.violations.length === 0) {
+    logger.printSuccess('Within budget.');
+    console.log('');
+    return;
+  }
+
+  for (const violation of report.violations) {
+    const marker = violation.severity === 'error' ? chalk.red('✗') : chalk.yellow('!');
+    console.log(`  ${marker} ${violation.message}`);
+  }
+  console.log('');
+  console.log(`  ${chalk.gray('Fix:')} ${chalk.white('npx assetflow-cli@latest optimize')}  ${chalk.gray('(or add a waiver to budgets.ignore)')}`);
+  console.log('');
+
+  process.exitCode = exitCode;
 }
 
 /**
@@ -204,7 +364,18 @@ async function handleInitCommand(projectRoot: string): Promise<void> {
  */
 async function handleOptimizeCommand(projectRoot: string, options: any): Promise<void> {
   const startTime = Date.now();
-  const version = await getPackageVersion(projectRoot);
+
+  // Graceful stop: finish the encodes already in flight, do not start new ones,
+  // flush the cache, then exit 130. Never leave a temporary file behind.
+  let interrupted = false;
+  const onSigint = () => {
+    if (interrupted) return;
+    interrupted = true;
+    console.log(`
+  ${chalk.yellow('!')} ${chalk.yellow('Interrupted — finishing in-flight files, then exiting.')}`);
+  };
+  process.once('SIGINT', onSigint);
+  const version = await getToolVersion();
   const framework = await detectProjectType(projectRoot);
 
   // Configure animations based on flag and environment variables
@@ -217,21 +388,27 @@ async function handleOptimizeCommand(projectRoot: string, options: any): Promise
   try {
     logger.renderCompactHeader(version);
 
-    const fileConfig = await loadConfig(projectRoot);
+    const fileConfig = await loadConfig(projectRoot, options.config);
     const config = mergeConfig(fileConfig, options);
+    const cacheFingerprint = await getCacheFingerprint(config);
 
     let files: ScannedFile[] = [];
+    const scan = await scanProject(projectRoot, config);
+    if (scan.skippedOutsideRoot.length > 0) {
+      logger.printWarning(
+        `Skipped ${scan.skippedOutsideRoot.length} path(s) outside the project root (symlinks are not followed): ${scan.skippedOutsideRoot.slice(0, 3).join(', ')}`
+      );
+    }
 
     if (options.changed) {
       const changedFilesList = await getChangedFiles(projectRoot);
       if (changedFilesList === null) {
-        files = await scanDirectories(projectRoot, config);
+        files = scan.files;
       } else {
-        const allScanned = await scanDirectories(projectRoot, config);
-        files = allScanned.filter(f => changedFilesList.includes(f.relativePath));
+        files = scan.files.filter(f => changedFilesList.includes(f.relativePath));
       }
     } else {
-      files = await scanDirectories(projectRoot, config);
+      files = scan.files;
     }
 
     const sourceImages = files.filter(f => ['png', 'jpg', 'jpeg'].includes(f.extension));
@@ -267,7 +444,9 @@ async function handleOptimizeCommand(projectRoot: string, options: any): Promise
     }
 
     const previousCache = await readCache(projectRoot);
-    const cachedHashes = previousCache?.hashes || {};
+    const cacheTrusted = previousCache?.fingerprint === cacheFingerprint;
+    const cachedHashes = cacheTrusted ? previousCache!.hashes : {};
+    const cachedOutputs = cacheTrusted ? (previousCache!.outputs ?? {}) : {};
 
     let completed = 0;
     const progressStartTime = Date.now();
@@ -279,9 +458,21 @@ async function handleOptimizeCommand(projectRoot: string, options: any): Promise
     }
 
     const processedResults = await processInParallel(sourceImages, 4, async (file) => {
+      if (interrupted) {
+        return {
+          originalPath: file.absolutePath,
+          relativePath: file.relativePath,
+          originalSize: 0,
+          optimizedFiles: [],
+          success: true,
+          error: null,
+          skipped: true,
+        } as OptimizationResult;
+      }
       const result = await optimizeImage(file, config, projectRoot, {
         dryRun: !!options.dryRun,
-        cachedHash: cachedHashes[file.relativePath]
+        cachedHash: cachedHashes[file.relativePath],
+        cachedOutputs: cachedOutputs[file.relativePath]
       });
       completed++;
       if (logger.areAnimationsEnabled()) {
@@ -298,9 +489,11 @@ async function handleOptimizeCommand(projectRoot: string, options: any): Promise
       logger.stopSpinner(true, 'Optimization finished');
     }
 
-    // Sequentially print rows to terminal for DX visual elegance
+    // Stable order: a report or cache written twice from the same tree must diff cleanly.
+    const orderedResults = sortRows(processedResults, (result) => result.relativePath);
+
     let skippedCount = 0;
-    for (const result of processedResults) {
+    for (const result of orderedResults) {
       if (result.skipped) {
         skippedCount++;
         console.log(`  ${chalk.cyan('✓')} ${chalk.gray(result.relativePath)} — ${chalk.cyan('skipped (unchanged)')}`);
@@ -314,7 +507,7 @@ async function handleOptimizeCommand(projectRoot: string, options: any): Promise
     }
 
     const executionTimeMs = Date.now() - startTime;
-    const summary = compileSummary(processedResults, executionTimeMs);
+    const summary = compileSummary(orderedResults, executionTimeMs);
 
     // Audit after to compile new score
     const finalScan = options.dryRun ? files : await scanDirectories(projectRoot, config);
@@ -330,7 +523,7 @@ async function handleOptimizeCommand(projectRoot: string, options: any): Promise
     if (!options.dryRun) {
       const reportPath = await exportReportJson(
         projectRoot,
-        processedResults,
+        orderedResults,
         config,
         auditAfter.healthScore,
         auditAfter.recommendations,
@@ -339,23 +532,90 @@ async function handleOptimizeCommand(projectRoot: string, options: any): Promise
       logger.printSuccess(`Report saved to: ${chalk.gray(path.basename(reportPath))}`);
 
       const newHashes: Record<string, string> = { ...cachedHashes };
-      for (const res of processedResults) {
+      const newOutputs: Record<string, CachedOutput[]> = { ...cachedOutputs };
+      for (const res of orderedResults) {
         if (res.success && res.hash) {
           newHashes[res.relativePath] = res.hash;
         }
+        if (res.success && res.optimizedFiles.length > 0) {
+          newOutputs[res.relativePath] = res.optimizedFiles.map((output) => ({
+            path: output.relativePath,
+            size: output.size,
+            format: output.format,
+            width: output.width,
+            height: output.height,
+          }));
+        }
       }
 
-      await writeCache(projectRoot, {
+      const cacheLock = await acquireCacheLock(projectRoot);
+      if (!cacheLock) {
+        logger.printWarning('Another AssetFlow run holds the cache lock; skipping the cache write for this run.');
+      }
+
+      if (cacheLock) {
+        await writeCache(projectRoot, {
         images: auditAfter.totalImages,
         totalSize: formatSize(auditAfter.totalSize),
         totalSizeBytes: auditAfter.totalSize,
         healthScore: auditAfter.healthScore,
-        hashes: newHashes,
-      });
+        hashes: Object.fromEntries(Object.entries(newHashes).sort(([a], [b]) => a.localeCompare(b))),
+        outputs: Object.fromEntries(Object.entries(newOutputs).sort(([a], [b]) => a.localeCompare(b))),
+          fingerprint: cacheFingerprint,
+        });
+        await cacheLock.release();
+      }
     }
+
+    // Machine-readable result for automation (CI consumes this, not the prose).
+    if (options.json) {
+      const envelope = await buildEnvelope({
+        command: 'optimize',
+        exitCode: interrupted ? 130 : 0,
+        summary: {
+          sources: sourceImages.length,
+          optimized: summary.optimizedCount,
+          skipped: summary.cacheSkippedCount,
+          largerSkipped: summary.largerOutputSkippedCount,
+          errors: summary.errorCount,
+          bytesBefore: summary.originalSize,
+          bytesAfter: summary.optimizedSize,
+          bytesSaved: summary.spaceSaved,
+          healthBefore: auditBefore.healthScore,
+          healthAfter: auditAfter.healthScore,
+          skippedOutsideRoot: scan.skippedOutsideRoot,
+        },
+        results: orderedResults.map((result) => ({
+          source: result.relativePath,
+          success: result.success,
+          error: result.error,
+          skipped: !!result.skipped,
+          keptOriginal: result.deleteSkippedReason ?? null,
+          outputSuffix: result.outputSuffix ?? '',
+          outputs: result.optimizedFiles.map((output) => ({
+            path: output.relativePath,
+            bytes: output.size,
+            format: output.format,
+            width: output.width,
+            height: output.height,
+          })),
+        })),
+        warnings: orderedResults
+          .filter((result) => result.deleteSkippedReason || result.outputSuffix)
+          .map((result) =>
+            result.deleteSkippedReason
+              ? `${result.relativePath} kept its original: ${result.deleteSkippedReason}.`
+              : `${result.relativePath} output name got the "${result.outputSuffix}" suffix to avoid a collision.`
+          ),
+      });
+      console.log(JSON.stringify(envelope, null, 2));
+    }
+
+    process.removeListener('SIGINT', onSigint);
+    if (interrupted) process.exitCode = 130;
   } catch (error: any) {
-    logger.printError(error.message || String(error));
-    process.exit(1);
+    process.removeListener('SIGINT', onSigint);
+    throw error;
   }
 }
 
@@ -363,7 +623,7 @@ async function handleOptimizeCommand(projectRoot: string, options: any): Promise
  * Handles the "watch" command flow.
  */
 async function handleWatchCommand(projectRoot: string, options: any): Promise<void> {
-  const version = await getPackageVersion(projectRoot);
+  const version = await getToolVersion();
   const framework = await detectProjectType(projectRoot);
 
   const disableAnimations = options.animations === false ||
@@ -373,8 +633,9 @@ async function handleWatchCommand(projectRoot: string, options: any): Promise<vo
   logger.setAnimationsEnabled(!disableAnimations);
 
   try {
-    const fileConfig = await loadConfig(projectRoot);
+    const fileConfig = await loadConfig(projectRoot, options.config);
     const config = mergeConfig(fileConfig, options);
+    const cacheFingerprint = await getCacheFingerprint(config);
 
     logger.renderCompactHeader(version);
     console.log(`  Watching: ${chalk.gray(config.directories?.join(', ') || 'src, public, assets, images')}`);
@@ -419,9 +680,24 @@ async function handleWatchCommand(projectRoot: string, options: any): Promise<vo
         await exportReportJson(projectRoot, [result], config, audit.healthScore, audit.recommendations, audit.breakdown);
 
         const previousCache = await readCache(projectRoot);
-        const newHashes = previousCache ? { ...previousCache.hashes } : {};
+        const cacheTrusted = previousCache?.fingerprint === cacheFingerprint;
+        const newHashes = cacheTrusted
+          ? { ...previousCache!.hashes }
+          : {};
+        const newOutputs: Record<string, CachedOutput[]> = cacheTrusted
+          ? { ...(previousCache!.outputs ?? {}) }
+          : {};
         if (result.success && result.hash) {
           newHashes[result.relativePath] = result.hash;
+        }
+        if (result.success && result.optimizedFiles.length > 0) {
+          newOutputs[result.relativePath] = result.optimizedFiles.map((output) => ({
+            path: output.relativePath,
+            size: output.size,
+            format: output.format,
+            width: output.width,
+            height: output.height,
+          }));
         }
 
         await writeCache(projectRoot, {
@@ -430,14 +706,15 @@ async function handleWatchCommand(projectRoot: string, options: any): Promise<vo
           totalSizeBytes: audit.totalSize,
           healthScore: audit.healthScore,
           hashes: newHashes,
+          outputs: newOutputs,
+          fingerprint: cacheFingerprint,
         });
       } catch {
         // Ignore background reporting errors
       }
     });
   } catch (error: any) {
-    logger.printError(error.message || String(error));
-    process.exit(1);
+    throw error;
   }
 }
 
@@ -445,7 +722,7 @@ async function handleWatchCommand(projectRoot: string, options: any): Promise<vo
  * Handles the "doctor" command flow.
  */
 async function handleDoctorCommand(projectRoot: string, options: any): Promise<void> {
-  const version = await getPackageVersion(projectRoot);
+  const version = await getToolVersion();
   const framework = await detectProjectType(projectRoot);
 
   const disableAnimations = options.animations === false ||
@@ -457,7 +734,7 @@ async function handleDoctorCommand(projectRoot: string, options: any): Promise<v
   try {
     logger.renderBrandingHeader();
 
-    const config = await loadConfig(projectRoot);
+    const config = await loadConfig(projectRoot, options.config);
     const files = await scanDirectories(projectRoot, config);
     const audit = await runDoctorAudit(files, config);
     const previousCache = await readCache(projectRoot);
@@ -510,10 +787,26 @@ async function handleDoctorCommand(projectRoot: string, options: any): Promise<v
     // 6. Smart ranked recommendations
     logger.printRankedRecommendations(audit.recommendations, audit);
 
+    if (options.json) {
+      const envelope = await buildEnvelope({
+        command: 'doctor',
+        exitCode: 0,
+        summary: {
+          images: audit.totalImages,
+          bytes: audit.totalSize,
+          potentialSavings: audit.potentialSavingsBytes,
+          healthScore: audit.healthScore,
+          breakdown: audit.breakdown,
+        },
+        results: sortRows(audit.largestAssets, (asset) => asset.path),
+        warnings: audit.recommendations,
+      });
+      console.log(JSON.stringify(envelope, null, 2));
+    }
+
     console.log('');
   } catch (error: any) {
-    logger.printError(error.message || String(error));
-    process.exit(1);
+    throw error;
   }
 }
 
@@ -522,7 +815,7 @@ async function handleDoctorCommand(projectRoot: string, options: any): Promise<v
  */
 async function handleReportCommand(projectRoot: string, options: any): Promise<void> {
   const reportPath = path.join(projectRoot, 'assetflow-report.json');
-  const version = await getPackageVersion(projectRoot);
+  const version = await getToolVersion();
   const framework = await detectProjectType(projectRoot);
 
   const disableAnimations = options.animations === false ||
@@ -666,10 +959,10 @@ async function handleReportCommand(projectRoot: string, options: any): Promise<v
     console.log('');
   } catch (error: any) {
     if (error.code === 'ENOENT') {
-      logger.printError("No report file found. Execute 'assetflow optimize' first to generate statistics.");
-    } else {
-      logger.printError(error.message || String(error));
+      throw new AssetFlowError('AF004', `No report file found at ${path.basename(reportPath)}.`, {
+        hint: 'Run `assetflow optimize` first to generate assetflow-report.json.',
+      });
     }
-    process.exit(1);
+    throw error;
   }
 }

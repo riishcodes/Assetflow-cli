@@ -23,13 +23,21 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
+    - name: Lint
+      run: npm run lint
+
     - name: Run test suite
       run: npm run test
 
     - name: Build project files
       run: npm run build
 
-    - name: Publish to npm
-      run: npm publish
+    - name: Verify packaged version
+      run: node dist/index.js --version
+
+    # Provenance requires a public repository and id-token: write (already set).
+    # The tarball is signed and linked to this workflow run on npmjs.com.
+    - name: Publish to npm with provenance
+      run: npm publish --provenance
       env:
         NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

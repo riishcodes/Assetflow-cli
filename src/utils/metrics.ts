@@ -1,8 +1,6 @@
 /*
  * Copyright (c) 2026 AssetFlow.
- *
- * Licensed under the AssetFlow Community License.
- * Commercial use requires a commercial license.
+ * SPDX-License-Identifier: MIT
  *
  * https://flow.riish.in
  */

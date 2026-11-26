@@ -1,13 +1,13 @@
 /*
  * Copyright (c) 2026 AssetFlow.
- *
- * Licensed under the AssetFlow Community License.
- * Commercial use requires a commercial license.
+ * SPDX-License-Identifier: MIT
  *
  * https://flow.riish.in
  */
 import fg from 'fast-glob';
+import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isPhysicallyInside } from './fsx.js';
 
 export interface ScannedFile {
   absolutePath: string;
@@ -21,16 +21,27 @@ export interface ScannerOptions {
   extensions?: string[];
 }
 
+export interface ScanResult {
+  files: ScannedFile[];
+  /**
+   * Candidates that resolved outside the project root (for example through a
+   * symlinked directory) and were therefore refused. Surfaced to the user
+   * instead of being skipped silently.
+   */
+  skippedOutsideRoot: string[];
+}
+
 /**
- * Scans directories recursively for target image formats, respecting ignore rules.
+ * Scans directories recursively for target image formats, respecting ignore
+ * rules, and refuses anything that resolves outside the project root.
+ *
  * @param projectRoot Absolute path to the project root directory
  * @param options Scanner custom configuration
- * @returns Array of ScannedFile objects containing absolute, relative paths, and extensions
  */
-export async function scanDirectories(
+export async function scanProject(
   projectRoot: string,
   options: ScannerOptions = {}
-): Promise<ScannedFile[]> {
+): Promise<ScanResult> {
   const dirs = options.directories && options.directories.length > 0
     ? options.directories
     : ['src', 'public', 'assets', 'images'];
@@ -44,10 +55,8 @@ export async function scanDirectories(
     : ['png', 'jpg', 'jpeg', 'webp', 'avif', 'svg']; // Scans all input & future-ready formats
 
   // Fast-glob expects forward slashes for glob patterns on all operating systems.
-  // We construct globs for each directory and extension.
   const globPatterns: string[] = [];
   for (const dir of dirs) {
-    // Normalize target directories relative to the project root
     const cleanDir = dir.replace(/\\/g, '/');
     const extPattern = exts.length === 1 ? exts[0] : `{${exts.join(',')}}`;
     globPatterns.push(`${cleanDir}/**/*.${extPattern}`);
@@ -71,24 +80,49 @@ export async function scanDirectories(
     ignore: processedIgnore,
     onlyFiles: true,
     stats: false,
+    // Never descend into linked directories: their contents are not part of
+    // this repository and must not be optimized (or deleted) from here.
+    followSymbolicLinks: false,
   });
 
   // De-duplicate absolute paths to avoid overlap matches
   const uniqueFiles = Array.from(new Set(files));
+  const realRoot = await fs.realpath(projectRoot);
 
-  // Map absolute paths back to ScannedFile format and filter out any path traversal attempts
-  return uniqueFiles
-    .map((absPath) => {
-      const relativePath = path.relative(projectRoot, absPath);
-      const extension = path.extname(absPath).slice(1).toLowerCase();
-      return {
-        absolutePath: path.resolve(absPath),
-        relativePath: relativePath.replace(/\\/g, '/'), // uniform forward slashes for relative paths
-        extension,
-      };
-    })
-    .filter((file) => {
-      // Must not escape the project root (no ".." prefix and not absolute outside root)
-      return !file.relativePath.startsWith('..') && !path.isAbsolute(file.relativePath);
+  const accepted: ScannedFile[] = [];
+  const skippedOutsideRoot: string[] = [];
+
+  for (const absPath of uniqueFiles) {
+    const relativePath = path.relative(projectRoot, absPath);
+
+    // String containment first (cheap), then physical containment (authoritative).
+    if (relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+      skippedOutsideRoot.push(relativePath.replace(/\\/g, '/'));
+      continue;
+    }
+    if (!(await isPhysicallyInside(realRoot, path.resolve(absPath)))) {
+      skippedOutsideRoot.push(relativePath.replace(/\\/g, '/'));
+      continue;
+    }
+
+    accepted.push({
+      absolutePath: path.resolve(absPath),
+      relativePath: relativePath.replace(/\\/g, '/'), // uniform forward slashes
+      extension: path.extname(absPath).slice(1).toLowerCase(),
     });
+  }
+
+  return { files: accepted, skippedOutsideRoot };
+}
+
+/**
+ * Backwards-compatible entry point: returns only the accepted files.
+ * Use `scanProject` when the skipped-outside-root list is needed.
+ */
+export async function scanDirectories(
+  projectRoot: string,
+  options: ScannerOptions = {}
+): Promise<ScannedFile[]> {
+  const { files } = await scanProject(projectRoot, options);
+  return files;
 }

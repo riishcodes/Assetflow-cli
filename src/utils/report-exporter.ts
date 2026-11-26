@@ -1,8 +1,6 @@
 /*
  * Copyright (c) 2026 AssetFlow.
- *
- * Licensed under the AssetFlow Community License.
- * Commercial use requires a commercial license.
+ * SPDX-License-Identifier: MIT
  *
  * https://flow.riish.in
  */
@@ -10,6 +8,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { OptimizationResult } from '../core/optimizer.js';
 import { getReductionPercentage } from './metrics.js';
+import { getToolVersion } from './version.js';
 import type { AssetFlowConfig } from '../config/schema.js';
 
 export interface ReportFileItem {
@@ -30,6 +29,7 @@ export interface ReportFileItem {
 
 export interface ReportJsonData {
   version: string;
+  toolVersion?: string;
   generatedAt: string;
   config: AssetFlowConfig;
   timestamp: string; // backward compatibility
@@ -136,6 +136,12 @@ export async function exportReportJson(
     if (!res.success && res.error) {
       warnings.push(`File ${res.relativePath} failed: ${res.error}`);
     }
+    if (res.outputSuffix) {
+      warnings.push(`File ${res.relativePath} output name got the "${res.outputSuffix}" suffix to avoid a same-basename collision.`);
+    }
+    if (res.deleteSkippedReason) {
+      warnings.push(`File ${res.relativePath} kept its original: ${res.deleteSkippedReason}.`);
+    }
   }
 
   let reportVersion = '1.0.0';
@@ -149,6 +155,7 @@ export async function exportReportJson(
 
   const reportData: ReportJsonData = {
     version: reportVersion,
+    toolVersion: await getToolVersion(),
     generatedAt: new Date().toISOString(),
     config,
     timestamp: new Date().toISOString(),

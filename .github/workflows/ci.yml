@@ -35,3 +35,51 @@ jobs:
 
     - name: Build project files
       run: npm run build
+
+  # Enforced coverage ratchet: this job fails if coverage drops below the floor
+  # recorded in vitest.config.ts. One platform only, to keep the matrix cheap.
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20.x
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Coverage ratchet
+      run: npm run test:coverage
+
+  # A tarball that cannot be installed from a clean directory is not shippable.
+  package-smoke:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20.x
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Build and pack
+      run: npm run build && npm pack
+
+    - name: Install the tarball in a temp project and run it
+      run: |
+        mkdir -p /tmp/assetflow-smoke && cd /tmp/assetflow-smoke
+        npm init -y > /dev/null
+        npm install "$GITHUB_WORKSPACE"/assetflow-cli-*.tgz --ignore-scripts --no-audit --no-fund
+        ./node_modules/.bin/assetflow --version
+        ./node_modules/.bin/assetflow init
+        ./node_modules/.bin/assetflow doctor

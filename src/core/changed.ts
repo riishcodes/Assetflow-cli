@@ -1,14 +1,27 @@
 /*
  * Copyright (c) 2026 AssetFlow.
- *
- * Licensed under the AssetFlow Community License.
- * Commercial use requires a commercial license.
+ * SPDX-License-Identifier: MIT
  *
  * https://flow.riish.in
  */
-import { execa } from 'execa';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * Runs git in the project root. `node:child_process` instead of a process
+ * abstraction library: four commands do not justify a runtime dependency.
+ */
+async function git(projectRoot: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, {
+    cwd: projectRoot,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return stdout;
+}
 
 /**
  * Detects new, modified, or staged files tracked by git.
@@ -20,20 +33,16 @@ import path from 'node:path';
 export async function getChangedFiles(projectRoot: string): Promise<string[] | null> {
   try {
     // Verify if directory is in a git repository
-    await execa('git', ['rev-parse', '--is-inside-work-tree'], { cwd: projectRoot });
+    await git(projectRoot, ['rev-parse', '--is-inside-work-tree']);
 
     // 1. Get unstaged modifications
-    const { stdout: unstaged } = await execa('git', ['diff', '--name-only'], { cwd: projectRoot });
+    const unstaged = await git(projectRoot, ['diff', '--name-only']);
 
     // 2. Get staged modifications
-    const { stdout: staged } = await execa('git', ['diff', '--cached', '--name-only'], { cwd: projectRoot });
+    const staged = await git(projectRoot, ['diff', '--cached', '--name-only']);
 
     // 3. Get untracked new files
-    const { stdout: untracked } = await execa(
-      'git',
-      ['ls-files', '--others', '--exclude-standard'],
-      { cwd: projectRoot }
-    );
+    const untracked = await git(projectRoot, ['ls-files', '--others', '--exclude-standard']);
 
     // Combine all list outputs, split by line, clean whitespace, and deduplicate
     const combinedList = new Set<string>();

@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { scanDirectories } from '../core/scanner.js';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { scanDirectories, scanProject } from '../core/scanner.js';
+import { isPhysicallyInside } from '../core/fsx.js';
 import { setupTestWorkspace, cleanupTestWorkspace, getWorkspaceRoot } from './helpers.js';
 
 describe('Recursive Image Scanner', () => {
@@ -51,5 +55,52 @@ describe('Recursive Image Scanner', () => {
     const relativePaths = files.map((f) => f.relativePath);
     expect(relativePaths).not.toContain('src/avatar.jpg');
     expect(relativePaths).toContain('public/images/hero.png');
+  });
+
+  describe('root containment (S2)', () => {
+    const outside = path.resolve(process.cwd(), 'test-workspace-scanner-outside');
+    const linkDir = path.join(root, 'public', 'linked');
+    let linked = false;
+
+    beforeAll(async () => {
+      await fs.rm(outside, { recursive: true, force: true });
+      await fs.mkdir(outside, { recursive: true });
+      await fs.writeFile(path.join(outside, 'secret.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      try {
+        await fs.symlink(outside, linkDir, 'dir');
+        linked = true;
+      } catch {
+        // Windows without the symlink privilege: a junction needs no elevation.
+        try {
+          execFileSync('cmd', ['/c', 'mklink', '/J', linkDir, outside], { stdio: 'ignore' });
+          linked = true;
+        } catch {
+          linked = false;
+        }
+      }
+    });
+
+    afterAll(async () => {
+      await fs.rm(linkDir, { recursive: true, force: true }).catch(() => {});
+      await fs.rm(outside, { recursive: true, force: true });
+    });
+
+    it('never returns a file that resolves outside the project root', async () => {
+      if (!linked) {
+        console.warn('skipped: cannot create a symlink in this environment');
+        return;
+      }
+
+      const { files, skippedOutsideRoot } = await scanProject(root, { directories: ['public'] });
+      const relativePaths = files.map((f) => f.relativePath);
+
+      expect(relativePaths.some((p) => p.includes('linked'))).toBe(false);
+
+      // Two independent layers: the walker does not descend into links, and the
+      // authoritative realpath check refuses the resolved target even if it did.
+      const realRoot = await fs.realpath(root);
+      expect(await isPhysicallyInside(realRoot, path.join(linkDir, 'secret.png'))).toBe(false);
+      expect(skippedOutsideRoot.length + relativePaths.length).toBeGreaterThan(0);
+    });
   });
 });

@@ -1,14 +1,13 @@
 /*
  * Copyright (c) 2026 AssetFlow.
- *
- * Licensed under the AssetFlow Community License.
- * Commercial use requires a commercial license.
+ * SPDX-License-Identifier: MIT
  *
  * https://flow.riish.in
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ConfigSchema, getDefaultConfig, type AssetFlowConfig } from './schema.js';
+import { AssetFlowError } from '../core/errors.js';
 
 /**
  * Resolves preset quality settings if not explicitly overridden by the user.
@@ -35,13 +34,22 @@ function applyPresetDefaults(rawJson: Record<string, any>, parsedConfig: AssetFl
 /**
  * Loads configuration from file if present, validates it, and merges defaults.
  * @param projectRoot Directory to check for assetflow.config.json
+ * @param configPath Optional explicit config file. Relative paths resolve
+ *   against projectRoot; absolute paths are used as-is. A missing explicit
+ *   file is an error, never a silent fallback to defaults.
  * @returns Fully resolved AssetFlowConfig
  */
-export async function loadConfig(projectRoot: string): Promise<AssetFlowConfig> {
-  const configPath = path.join(projectRoot, 'assetflow.config.json');
+export async function loadConfig(
+  projectRoot: string,
+  configPath?: string
+): Promise<AssetFlowConfig> {
+  const explicit = typeof configPath === 'string' && configPath.trim().length > 0;
+  const resolvedPath = explicit
+    ? path.resolve(projectRoot, configPath as string)
+    : path.join(projectRoot, 'assetflow.config.json');
 
   try {
-    const rawContent = await fs.readFile(configPath, 'utf8');
+    const rawContent = await fs.readFile(resolvedPath, 'utf8');
     const json = JSON.parse(rawContent);
 
     // Validate using Zod schema
@@ -50,14 +58,23 @@ export async function loadConfig(projectRoot: string): Promise<AssetFlowConfig> 
     // Apply specific preset rules if quality wasn't explicitly set in json
     return applyPresetDefaults(json, validated);
   } catch (error: any) {
-    // If the file doesn't exist, return default configuration options
+    // An explicitly requested config must exist; do not fall back silently.
     if (error.code === 'ENOENT') {
+      if (explicit) {
+        throw new AssetFlowError(
+          'AF002',
+          `Configuration file not found: ${resolvedPath}`,
+          { hint: 'Check the --config path, or run `assetflow init` to create assetflow.config.json.' }
+        );
+      }
       return getDefaultConfig();
     }
 
     // Wrap validation/parse errors with descriptive troubleshooting info
-    throw new Error(
-      `Failed to parse configuration at ${configPath}:\n${error.message || error}`
+    throw new AssetFlowError(
+      'AF001',
+      `Failed to parse configuration at ${resolvedPath}:\n${error.message || error}`,
+      { hint: 'Fix the named key in the config file and re-run; the schema is in README.md.' }
     );
   }
 }

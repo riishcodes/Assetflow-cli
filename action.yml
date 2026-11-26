@@ -1,0 +1,36 @@
+name: AssetFlow
+description: Fail a pull request that makes the repository's images heavier than the frozen budget.
+
+inputs:
+  path:
+    description: Project root to check
+    default: "."
+  config:
+    description: Path to a config file (defaults to assetflow.config.json)
+    default: ""
+  fail-on:
+    description: Lowest severity that fails the check (error or warning)
+    default: "error"
+  node-version:
+    description: Node version used to run the CLI
+    default: "20"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    # Read-only by design: the action never writes to the repository and never
+    # auto-commits. It only reports and sets an exit status.
+    - name: Check the image budget
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: |
+        ARGS=(check --json --fail-on "${{ inputs.fail-on }}")
+        if [ -n "${{ inputs.config }}" ]; then
+          ARGS+=(--config "${{ inputs.config }}")
+        fi
+        npx --yes assetflow-cli@latest "${ARGS[@]}"

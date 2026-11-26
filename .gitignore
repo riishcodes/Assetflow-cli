@@ -5,3 +5,12 @@ validation-fixtures/
 *.tgz
 .assetflow/
 assetflow-report.json
+artifacts/
+.DS_Store
+*.log
+
+# Test coverage output
+coverage/
+
+# Benchmark scratch fixtures
+bench/.work/

@@ -1,8 +1,6 @@
 /*
  * Copyright (c) 2026 AssetFlow.
- *
- * Licensed under the AssetFlow Community License.
- * Commercial use requires a commercial license.
+ * SPDX-License-Identifier: MIT
  *
  * https://flow.riish.in
  */
@@ -10,13 +8,37 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { formatSize } from '../utils/metrics.js';
 
+/** Bumped when the cache shape changes. Old caches are ignored, not migrated. */
+export const CACHE_VERSION = 2;
+
+export interface CachedOutput {
+  path: string;
+  size: number;
+  format: 'webp' | 'avif';
+  width: number | null;
+  height: number | null;
+}
+
 export interface CacheData {
+  /** Cache shape version. Older caches are treated as a miss, never trusted. */
+  version?: number;
   images: number;
   totalSize: string;
   totalSizeBytes?: number;
   healthScore: number;
   timestamp: string;
   hashes: Record<string, string>;
+  /**
+   * Tool + encoder + policy fingerprint. When this differs from the current
+   * run, cached source hashes must not be trusted.
+   */
+  fingerprint?: string;
+  /**
+   * What we promised to write, per source. A cache hit is only valid when the
+   * file on disk still has the recorded size - otherwise a truncated output
+   * (crash, full disk) would be trusted forever.
+   */
+  outputs?: Record<string, CachedOutput[]>;
 }
 
 /**
@@ -54,6 +76,7 @@ export async function writeCache(projectRoot: string, data: Omit<CacheData, 'tim
 
     const fullData: CacheData = {
       ...data,
+      version: CACHE_VERSION,
       timestamp: new Date().toISOString(),
     };
 
