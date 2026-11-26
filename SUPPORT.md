@@ -1,27 +1,40 @@
-# Commercial Support
+# Support
 
-AssetFlow CLI is [MIT licensed](LICENSE). That means **you can use it at work,
-in commercial products, inside build pipelines, in SaaS platforms, and in
-client projects, for free, with no seat limits and no license key.**
+AssetFlow CLI is released under the [AssetFlow Community License v1.0](LICENSE),
+which permits personal and non-commercial use. **Commercial use requires a
+separate agreement** — see [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md).
 
-There is nothing to buy in order to use this software.
+This page is about getting help, not about changing those terms.
 
-## Optional, paid (only if you want them)
+## Free help
 
-These are services around the project, not conditions on using it:
+- **Bug reports and feature requests:** open an issue using the templates in
+  `.github/ISSUE_TEMPLATE/`.
+- **Security reports:** follow [SECURITY.md](SECURITY.md) and do not open a
+  public issue.
+- **Usage questions:** include the output of `assetflow doctor --json`, your
+  `assetflow.config.json`, and your Node / OS / `sharp` versions. Those four
+  things answer most questions.
 
-- **Priority support** — guaranteed response times and a direct channel for your team.
-- **Migration & integration help** — wiring AssetFlow into an existing build,
-  design-system, or asset pipeline.
-- **Sponsored features** — a specific integration (framework adapter, CI
-  provider, custom report format) built and maintained for your workflow.
+## Commercial support and licensing
 
-Enquiries: [flow.riish.in](https://flow.riish.in) · support@riish.in
+- **Commercial license:** required for use in commercial software development,
+  agency client work, or any for-profit deployment. Terms are in
+  [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md).
+- **Paid support:** available as an optional agreement covering response
+  targets, upgrade guidance, and help wiring the budget gate into CI.
 
-## Things that are *not* for sale
+To discuss either, email **riishh.work@gmail.com** with a short description of
+your setup and the timeline you are working to.
 
-- The right to use the software. It is already yours under MIT.
-- Exemptions from the license. There are none to grant.
+## What is not offered
 
-If your legal team needs the license vetted, everything they need is in
-[LICENSE](LICENSE) (MIT) and [NOTICE](NOTICE) (third-party attributions).
+- No hosted dashboard, CDN, or managed image service.
+- No custom development under the community license.
+- No support commitment without an agreement in place.
+
+## License files
+
+- [LICENSE](LICENSE) — AssetFlow Community License v1.0
+- [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md) — commercial terms
+- [NOTICE](NOTICE) — third-party attributions

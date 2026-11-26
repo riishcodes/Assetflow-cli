@@ -20,19 +20,6 @@ First off, thank you for checking out AssetFlow! We welcome contributions of all
    npm run test
    ```
 
-## Licensing of Contributions
-
-AssetFlow is MIT licensed, and contributions come in on the same terms
-("inbound = outbound"). There is no CLA to sign and no copyright assignment.
-
-By opening a pull request you confirm that:
-
-- you wrote the code, or it is compatible with the MIT license;
-- you are happy for it to be distributed under the [MIT License](LICENSE).
-
-Keep the existing SPDX header (`SPDX-License-Identifier: MIT`) at the top of any
-new source file.
-
 ## Guidelines
 
 - **Strict Typing**: Strict TypeScript mode is enabled. Do not use `any` types.

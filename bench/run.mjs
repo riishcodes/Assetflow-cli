@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * Copyright (c) 2026 AssetFlow.
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: LicenseRef-AssetFlow-Community-1.0
  *
  * Reproducible benchmark. No network, no downloaded corpus: the fixtures are
  * generated deterministically, so anyone with this repo gets the same inputs.

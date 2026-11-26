@@ -16,7 +16,7 @@
     <img src="https://img.shields.io/npm/dm/assetflow-cli?style=flat-square&color=34d399" alt="downloads" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-38bdf8?style=flat-square" alt="MIT license" />
+    <img src="https://img.shields.io/badge/License-Community%20v1.0-38bdf8?style=flat-square" alt="AssetFlow Community License v1.0" />
   </a>
   <a href="https://github.com/riishcodes/assetflow-cli/actions/workflows/ci.yml">
     <img src="https://github.com/riishcodes/assetflow-cli/actions/workflows/ci.yml/badge.svg" alt="CI" />
@@ -236,7 +236,7 @@ AssetFlow touches real files, so the rules are enforced in code and covered by r
 - **EXIF orientation is applied, not dropped.** A 40×20 photo with orientation 6 becomes a 20×40 upright WebP.
 - **The cache cannot lie about the policy.** The cache key is `tool version + encoder build (sharp/vips/platform/arch) + policy hash (format, quality, preset, responsive, sizes, keepMetadata)`. Changing any of those re-encodes; changing `deleteOriginal`, `directories`, `ignore` does not.
 - **Every decision is visible.** Renames and kept sources are printed in the run output and recorded as warnings in `assetflow-report.json`.
-- **Nothing leaves your machine.** No telemetry, no analytics, no network call in `optimize`, `watch`, `doctor`, `report` or `init`. No auto-commit. MIT licensed, core complete.
+- **Nothing leaves your machine.** No telemetry, no analytics, no network call in `optimize`, `watch`, `doctor`, `report` or `init`. No auto-commit. The core is complete; the source is source-available under the [AssetFlow Community License](LICENSE), not open source.
 
 Not shipped yet — and deliberately not claimed above: a transaction journal with `restore` (so writes become undoable with one command) and a lockfile. See [Roadmap](#roadmap).
 
@@ -412,6 +412,21 @@ Issues and PRs welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md); every ch
 
 ## License
 
-[MIT](LICENSE) © AssetFlow Contributors.
+[AssetFlow Community License v1.0](LICENSE) © AssetFlow. All rights reserved.
 
-Use it anywhere — personal, commercial, agency, SaaS, CI. Fork it, ship it inside your product, rebrand the fork under a different name (see [TRADEMARK.md](TRADEMARK.md)). Keep the copyright notice with substantial portions of the code.
+- **Personal and non-commercial use** — permitted, free, no account and no seat limit.
+- **Commercial use** (company or for-profit work, agency client work, paid products,
+  build pipelines for a business) — requires a separate agreement, described in
+  [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md).
+- **Modification and redistribution** — as permitted by the license text; a fork must
+  keep the license and must not use the AssetFlow name or branding (see
+  [TRADEMARK.md](TRADEMARK.md)).
+- **Third-party components** — [NOTICE](NOTICE) lists every dependency and its license
+  (sharp is Apache-2.0, which is unaffected by the license of this project).
+- **History** — version `1.0.1` on npm was published under MIT on 2026-06-23. Published
+  versions keep the license they shipped with; from `1.3.0` onward the package ships
+  the Community License.
+- **Support** — optional and separate from the license: [SUPPORT.md](SUPPORT.md).
+- **Security policy** — [SECURITY.md](SECURITY.md).
+
+Contributions are accepted on the terms in [CONTRIBUTING.md](CONTRIBUTING.md).

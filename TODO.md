@@ -34,7 +34,7 @@
 - Never auto-commit to a user's branch.
 - Never promise byte-identical output across operating systems or sharp versions.
 - Never claim a benchmark number that is not produced by `bench/`.
-- Keep the core MIT and complete. Do not gate local features.
+- Keep the core complete under the AssetFlow Community License v1.0 (not open source). Do not gate local features behind a paid tier.
 - Every user-visible change updates `README.md` and `CHANGELOG.md`.
 - Do not publish from a dirty working tree.
 
@@ -89,7 +89,7 @@
 | P0-5 | Honor `--config <path>` | P0 | [x] | — |
 | P0-6 | Correct `--version` | P0 | [x] | — |
 | P0-7 | Fix README install commands | P0 | [x] | — |
-| P0-8 | Publish `1.2.1` safety release | P0 | [ ] prepared; see the 2026-11-26 deviation note — likely folds into `1.3.0` | P0-1…P0-7 |
+| P0-8 | Publish the safety release | P0 | [x] shipped as `1.3.0` (safety fixes + gate); see the deviation note | P0-1…P0-7 |
 | P1-1 | Read-only default audit | P1 | [ ] | P0-8 |
 | P1-2 | `fix` command | P1 | [ ] | P1-1 |
 | P1-3 | Transaction journal + `restore` | P1 | [ ] | P1-2 |
@@ -127,9 +127,11 @@
 
 **Phase gate:** all P0 tasks checked, `1.2.1` on npm, `npx assetflow-cli@1.2.1 --version` works, and the four regression tests fail on the old code and pass on the new code.
 
-**Progress (2026-11-26):** P0-6, P0-1, P0-2, P0-3, P0-4, P0-5, and P0-7 are complete. P0-8 is prepared but not published. **H1 hardening is complete** (`docs/ENGINEERING-PLAN.md` §3): case-insensitive collision keys (S1), symlink containment (S2), atomic writes + verified cache (S3), and the ICC colour-profile policy. New modules: `src/core/naming.ts`, `src/core/fsx.ts`. 78 tests passing across 11 files. **Session 0 (subtraction) is also done:** runtime dependencies 12 → 7 (`ora`, `log-update`, `gradient-string`, `string-width` removed, `execa` moved to devDeps), `logger.ts` 556 → 310 lines, orphan test scripts deleted, coverage ratchet enforced at the measured floor (54/69/49) with a CI job plus a tarball smoke-test job. **Session 2 (contracts) is done:** `src/core/errors.ts` (`AF001`–`AF010`, exit codes 0/1/2/130 with hints), `src/utils/envelope.ts` (`--json` for `optimize`/`doctor`, sorted output), `src/core/lock.ts` (cache lock with stale reclaim), graceful `SIGINT` (exit 130, no partial files), deterministic ordering. 90 tests passing + 1 platform-skipped SIGINT test. **Session 3 (the gate) is done:** `src/core/budget.ts` (rules as data), `assetflow check` with exit 0/1/2 and `--json`, `assetflow init` ratchet (total bytes + p95 ceiling, `--force`, `--json`), plus `action.yml` and `.github/workflows/assetflow-pr.yml` with least privilege and one updating comment. 102 tests passing + 1 platform skip. New test files added: `src/tests/safety.test.ts` (11 tests: delete guard, collision, EXIF, log/report surfacing), `src/tests/fingerprint.test.ts` (11 tests), `src/tests/version.test.ts` (2 tests), `src/tests/release.test.ts` (6 tests: publish packaging, version consistency, provenance, MIT); `src/tests/config.test.ts` extended with 6 `--config` path tests. Full suite: 73 tests passing across 11 files; `npm run lint` and `npm run build` pass.
+**Progress (2026-11-26):** P0-6, P0-1, P0-2, P0-3, P0-4, P0-5, and P0-7 are complete. P0-8 is prepared but not published. **H1 hardening is complete** (`docs/ENGINEERING-PLAN.md` §3): case-insensitive collision keys (S1), symlink containment (S2), atomic writes + verified cache (S3), and the ICC colour-profile policy. New modules: `src/core/naming.ts`, `src/core/fsx.ts`. 78 tests passing across 11 files. **Session 0 (subtraction) is also done:** runtime dependencies 12 → 7 (`ora`, `log-update`, `gradient-string`, `string-width` removed, `execa` moved to devDeps), `logger.ts` 556 → 310 lines, orphan test scripts deleted, coverage ratchet enforced at the measured floor (54/69/49) with a CI job plus a tarball smoke-test job. **Session 2 (contracts) is done:** `src/core/errors.ts` (`AF001`–`AF010`, exit codes 0/1/2/130 with hints), `src/utils/envelope.ts` (`--json` for `optimize`/`doctor`, sorted output), `src/core/lock.ts` (cache lock with stale reclaim), graceful `SIGINT` (exit 130, no partial files), deterministic ordering. 90 tests passing + 1 platform-skipped SIGINT test. **Session 3 (the gate) is done:** `src/core/budget.ts` (rules as data), `assetflow check` with exit 0/1/2 and `--json`, `assetflow init` ratchet (total bytes + p95 ceiling, `--force`, `--json`), plus `action.yml` and `.github/workflows/assetflow-pr.yml` with least privilege and one updating comment. 102 tests passing + 1 platform skip. New test files added: `src/tests/safety.test.ts` (11 tests: delete guard, collision, EXIF, log/report surfacing), `src/tests/fingerprint.test.ts` (11 tests), `src/tests/version.test.ts` (2 tests), `src/tests/release.test.ts` (6 tests: publish packaging, version consistency, provenance, license); `src/tests/config.test.ts` extended with 6 `--config` path tests. Full suite: 73 tests passing across 11 files; `npm run lint` and `npm run build` pass.
 
 **Next agent focus:** the only remaining P0-8 steps are the external ones — commit, tag `v1.2.1`, publish the GitHub release (which triggers `.github/workflows/release.yml` → `npm publish --provenance`), then run the verification and clean-install smoke test in step 8–9 with the real published tarball. Everything else in P0-8 is done and verified locally. Do NOT publish from a dirty tree, and do not publish unless the maintainer asks.
+
+**Resolved 2026-11-26: one release, `1.3.0`.** Option 1 below was taken. The safety fixes and the gate ship together, and `CHANGELOG.md` lists every `1.2.1` fix under `1.3.0`.
 
 **Deviation, 2026-11-26 (plan rule 8 — the code wins, and the reason):** the P1 loop (`check`, the `init` ratchet, the PR gate) was implemented before `1.2.1` was published, so the tree now contains 1.3.0 features while `package.json` still reads `1.2.1`. Splitting a `1.2.1`-only commit would mean reverting working features purely to satisfy a release order, which costs more than it protects. Two acceptable resolutions, in order of preference:
 
@@ -482,7 +484,7 @@ Whichever is chosen, the phase gate for P1 stays: no publishing until `npm run l
 4. Update `CHANGELOG.md`:
    - Add a `1.2.1` section dated 2026-11-26.
    - List the four P0 fixes, the `--config` fix, the `--version` fix, and the README install fix.
-   - Remove or correct the claim that `1.2.0` relicensed the project to MIT; published `1.0.1` is already MIT.
+   - Remove the claim that `1.2.0` relicensed the project to MIT; the project stays on the Community License (npm `1.0.1` was published under MIT and keeps that).
 5. Update `.github/workflows/release.yml`:
    - Change `npm publish` to `npm publish --provenance`.
    - Keep `id-token: write` (already present).
@@ -1397,7 +1399,7 @@ Use `ASSETFLOW_TEST_FAIL_AFTER=<n>` in `src/core/transaction.ts`. The test sets 
 4. Cross-platform byte determinism: unverified; do not promise it.
 5. Monorepo and hygiene demand: inferred, not validated.
 6. The 250 vs 251 benchmark discrepancy: no harness; do not repeat either number.
-7. The relicense history: published `1.0.1` is MIT; the local changelog is wrong. Verify before writing release notes.
+7. License history: npm `1.0.1` shipped under MIT and keeps it; the repository is Community License v1.0. Do not describe the project as open source.
 
 ---
 

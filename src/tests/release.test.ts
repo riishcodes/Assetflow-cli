@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2026 AssetFlow.
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: LicenseRef-AssetFlow-Community-1.0
  *
  * https://flow.riish.in
  */
@@ -61,8 +61,17 @@ describe('Release packaging (P0-8)', () => {
     expect(workflow).not.toMatch(/run:\s*npm publish\s*$/m);
   });
 
-  it('stays MIT', async () => {
+  it('keeps the license declared in the package manifest and the LICENSE file in sync', async () => {
     const pkg = await readJson<PackageJson>('package.json');
-    expect(pkg.license).toBe('MIT');
+
+    // The project is source-available, not open source: the manifest points at
+    // the licence file rather than naming an SPDX identifier.
+    expect(pkg.license).toBe('SEE LICENSE IN LICENSE');
+
+    const licence = await fs.readFile(path.join(root, 'LICENSE'), 'utf8');
+    expect(licence).toContain('AssetFlow Community License');
+    expect(licence).toContain('All rights reserved');
+    // A regression guard: the project must never quietly claim MIT again.
+    expect(licence).not.toContain('MIT License');
   });
 });

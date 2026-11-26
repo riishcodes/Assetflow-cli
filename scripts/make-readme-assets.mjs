@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * Copyright (c) 2026 AssetFlow.
- * SPDX-License-Identifier: MIT
+ * SPDX-License-Identifier: LicenseRef-AssetFlow-Community-1.0
  *
  * Regenerates every README asset. Run with:
  *
@@ -173,7 +173,7 @@ function renderBanner() {
       <text x="876" y="174" fill="${THEME.ink}" font-family="${MONO}" font-size="12.5">without a verified output</text>
       <text x="876" y="196" fill="${THEME.ink}" font-family="${MONO}" font-size="12.5">atomic writes, verified cache</text>
       <line x1="876" y1="216" x2="1192" y2="216" stroke="${THEME.hairline}"/>
-      <text x="876" y="240" fill="${THEME.muted}" font-family="${MONO}" font-size="12">MIT · no telemetry · offline</text>
+      <text x="876" y="240" fill="${THEME.muted}" font-family="${MONO}" font-size="12">source-available · no telemetry</text>
       <text x="876" y="260" fill="${THEME.muted}" font-family="${MONO}" font-size="12">exit 0 / 1 / 2 / 130</text>`;
 
   return windowFrame(width, height, 'AssetFlow', body, { radius: 14 });

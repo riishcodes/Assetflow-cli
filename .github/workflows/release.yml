@@ -37,6 +37,16 @@ jobs:
 
     # Provenance requires a public repository and id-token: write (already set).
     # The tarball is signed and linked to this workflow run on npmjs.com.
+    - name: Fail early with a clear message when no npm credential exists
+      if: ${{ env.NODE_AUTH_TOKEN == '' }}
+      env:
+        NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      run: |
+        echo "::error::NPM_TOKEN is not configured for this repository."
+        echo "Add a granular npm automation token as the repository secret NPM_TOKEN,"
+        echo "or configure npm trusted publishing for this workflow. Nothing was published."
+        exit 1
+
     - name: Publish to npm with provenance
       run: npm publish --provenance
       env:

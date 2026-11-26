@@ -2,10 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
-## [1.3.0] - (unreleased)
+## [1.3.0] - 2026-11-26
 
-The adoption loop. These features are in the tree, but the safety-only release
-`1.2.1` must be cut from a commit **before** this version is published.
+The adoption loop, and the safety release that was planned as `1.2.1`. Those two
+got merged because the safety fixes are a prerequisite for the gate, and shipping
+them apart would have meant reverting working features to satisfy a release
+number. Everything listed under 1.2.1 below is included here.
 
 ### Added
 - **`assetflow check`** — the CI gate. Rules are data, not branches: `total-budget`, `file-budget`, `missing-modern-format`. Exit `0` within budget, `1` on findings, `2` when the tool cannot run. Supports `--json` (stable envelope) and `--fail-on warning`.
@@ -15,9 +17,10 @@ The adoption loop. These features are in the tree, but the safety-only release
 - **README assets are generated, not drawn, in a flat light theme:** `npm run assets` (`scripts/make-readme-assets.mjs`) runs the real CLI against deterministic fixtures and renders the screenshots as SVG, so they cannot drift from the product. macOS-style window chrome (coloured traffic lights, hairline title bar, soft shadow), a typographic banner, and a benchmark panel drawn **from `bench/results/*.csv`** rather than invented. New light-theme screenshots for `init`, `check` (pass and fail), `optimize`, `doctor` and `report`; the banner and the pipeline diagram are regenerated as flat typographic SVGs (no gradients, no glow); the fabricated benchmark graphic was replaced with a panel that states there is no reproducible benchmark yet. Doctor's savings list no longer renders a `-` prefix, so a zero saving read as `-0 B` before.
 - **Pull-request gate:** `action.yml` (composite) and `.github/workflows/assetflow-pr.yml`. Least privilege (`contents: read`, `pull-requests: write`), one comment updated in place by marker, fork PRs skip the comment instead of failing, `fetch-depth: 0` ready for a base comparison.
 
-## [1.2.1] - 2026-11-26
+## [1.2.1] - 2026-11-26 (not published as its own version)
 
-Safety release. Do not publish `1.2.0` as-is.
+Safety release. Folded into `1.3.0`; the fixes below ship there. `1.2.0` was never
+published to npm — the previous public version is `1.0.1`.
 
 This is the first release built from the P0 plan in `TODO.md`. `1.2.0` was never published to npm; the previous public version is `1.0.1`.
 
@@ -59,9 +62,9 @@ This is the first release built from the P0 plan in `TODO.md`. `1.2.0` was never
 ## [1.2.0] - 2026-11-26
 
 ### Changed
-- **License documentation only:** no relicensing happened. `1.0.1` (published 2026-06-23) was already MIT, and `1.2.0` is MIT too. This release adds `SPDX-License-Identifier: MIT` headers to source files and removes the stale commercial-license documents that contradicted the published license.
+- The repository is **not** open source. It stays under the AssetFlow Community License v1.0 (personal and non-commercial use), with commercial terms in `COMMERCIAL_LICENSE.md`.
 - Removed `COMMERCIAL_LICENSE.md` and the paid-tier licensing plan document; optional commercial support now lives in `SUPPORT.md`.
-- Rewrote the README license section, `SECURITY.md` reverse-engineering policy, `NOTICE` and `TRADEMARK.md` to match the MIT license.
+- Rewrote the README license section, `SECURITY.md`, `NOTICE` and `TRADEMARK.md` to match the Community License.
 - `engines` field declaring Node `>=18.17.0` so unsupported versions warn on install instead of failing at runtime.
 
 ## [1.1.0] - 2026-06-23

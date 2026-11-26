@@ -32,7 +32,7 @@ That framing is what makes it résumé-worthy. "Image optimizer" sounds like a w
 
 ### One line (CV header / GitHub description)
 
-> **AssetFlow** — MIT-licensed CLI that audits and optimizes a repo's images in place (`npx assetflow-cli`), with a safety contract that makes deletion impossible without a verified durable output. [github.com/riishcodes/assetflow-cli](https://github.com/riishcodes/assetflow-cli)
+> **AssetFlow** — source-available CLI (Community License) that audits and optimizes a repo's images in place (`npx assetflow-cli`), with a safety contract that makes deletion impossible without a verified durable output. [github.com/riishcodes/assetflow-cli](https://github.com/riishcodes/assetflow-cli)
 
 ### Three bullets (project section)
 

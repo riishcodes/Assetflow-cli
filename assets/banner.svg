@@ -32,7 +32,7 @@
       <text x="876" y="174" fill="#1d1d1f" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5">without a verified output</text>
       <text x="876" y="196" fill="#1d1d1f" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5">atomic writes, verified cache</text>
       <line x1="876" y1="216" x2="1192" y2="216" stroke="#d8d8de"/>
-      <text x="876" y="240" fill="#6e6e73" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12">MIT · no telemetry · offline</text>
+      <text x="876" y="240" fill="#6e6e73" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12">source-available · no telemetry</text>
       <text x="876" y="260" fill="#6e6e73" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12">exit 0 / 1 / 2 / 130</text>
     </g>
     <rect x="0.5" y="0.5" width="1279" height="319" rx="14" fill="none" stroke="#d8d8de"/>
