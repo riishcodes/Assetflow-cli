@@ -36,7 +36,8 @@
     "prepublishOnly": "npm run lint && npm test && npm run build",
     "test:coverage": "vitest run --coverage",
     "assets": "node scripts/make-readme-assets.mjs",
-    "bench": "node bench/run.mjs"
+    "bench": "node bench/run.mjs",
+    "pretest": "npm run build"
   },
   "keywords": [
     "image-optimization",

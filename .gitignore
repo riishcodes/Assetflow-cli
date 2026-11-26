@@ -14,3 +14,7 @@ coverage/
 
 # Benchmark scratch fixtures
 bench/.work/
+
+# Local agent/tooling scaffolding (not part of the project)
+.agents/
+.planning/

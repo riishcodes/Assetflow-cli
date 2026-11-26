@@ -30,11 +30,12 @@ jobs:
     - name: Verify TypeScript compilation
       run: npm run lint
 
-    - name: Run test suite
-      run: npm run test
-
+    # The e2e suites spawn dist/index.js, so the build must exist before tests.
     - name: Build project files
       run: npm run build
+
+    - name: Run test suite
+      run: npm test
 
   # Enforced coverage ratchet: this job fails if coverage drops below the floor
   # recorded in vitest.config.ts. One platform only, to keep the matrix cheap.
@@ -52,6 +53,9 @@ jobs:
 
     - name: Install dependencies
       run: npm ci
+
+    - name: Build before coverage
+      run: npm run build
 
     - name: Coverage ratchet
       run: npm run test:coverage
