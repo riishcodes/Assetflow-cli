@@ -32,6 +32,9 @@ We will acknowledge receipt of your report within 48 hours and provide a detaile
 - We follow coordinated disclosure. We request that you do not disclose the vulnerability publicly until a patch is released to protect users.
 - A public security advisory will be published along with the patched release.
 
-## Inspection & Reverse Engineering Policy
+## Inspection & Reverse Engineering
 
-Inspection, reverse engineering, or analysis of the software does not grant any additional rights beyond those explicitly provided by the license under which it is distributed. Any intellectual property extracted through such methods remains the exclusive property of AssetFlow and cannot be used commercially, redistributed, or repackaged without a separate commercial license.
+AssetFlow is MIT licensed, so you may read, modify, fork, redistribute and use it
+commercially. Security research on your own copy needs no permission from us; we
+only ask that you follow the coordinated disclosure process above for
+vulnerabilities that affect other users.

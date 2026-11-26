@@ -8,8 +8,8 @@ The names **AssetFlow**, **AssetFlow CLI**, and the official logo, icons, visual
 
 ## Trademark Policy Details
 
-1. **No Automatic Rights**: The source-available AssetFlow Community License does **not** grant you any rights to use AssetFlow trademarks, logos, branding, or website assets.
-2. **Name Protection**: You may not rename, rebrand, or publish derivative versions of the Software using the name "AssetFlow" or any name confusingly similar (e.g., "AssetFlow-Pro", "Asset-Flow").
+1. **No Automatic Rights**: The MIT license covers the code only. It does **not** grant you any rights to use AssetFlow trademarks, logos, branding, or website assets.
+2. **Name Protection**: Forks are welcome under the MIT license, but you may not publish them under the name "AssetFlow" or any name confusingly similar (e.g., "AssetFlow-Pro", "Asset-Flow"), or imply that they are official releases.
 3. **Asset & Logo Protection**: The official logos, branding assets, terminal banners, icons, website graphics, and layout designs cannot be reused, copied, or redistribution as part of any third-party fork, website, product, or package without explicit, prior written permission.
 4. **Referential Use**: You may make referential statements to AssetFlow (e.g., "This project integrates with AssetFlow CLI") provided that:
    - You do not imply endorsement, sponsorship, or affiliation with AssetFlow.

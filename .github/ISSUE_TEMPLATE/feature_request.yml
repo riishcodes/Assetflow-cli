@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest a capability or an improvement
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing: if a framework (Next.js, Astro, Vite) already solves this at build time, say why a standalone CLI still needs it.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you doing today that is painful? Not the solution — the friction.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: Command, flag or config shape you imagine, if you have one.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - optimize / encoding
+        - responsive sizes & markup
+        - doctor / scoring / reporting
+        - watch mode
+        - CI gating, budgets, exit codes
+        - config & CLI ergonomics
+        - framework integration
+        - other

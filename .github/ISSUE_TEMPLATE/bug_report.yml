@@ -1,0 +1,55 @@
+name: Bug report
+description: Something is broken, wrong, or produced an unexpected file
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **If this deleted or overwrote an image, say so in the title and do not run the command again** — that is treated as a P0.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you expect, and what did you get instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. assetflow.config.json contents
+        2. command run
+        3. image type that triggered it (dimensions, format, size)
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Command output
+      description: Paste the full output. Add `--no-animations` so it copies cleanly.
+      render: shell
+
+  - type: input
+    id: version
+    attributes:
+      label: AssetFlow version
+      placeholder: output of `assetflow --version` *from a directory without a package.json*
+
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Node version, package manager
+      placeholder: Windows 11, Node 24.20.0, npm 11.19
+    validations:
+      required: true
+
+  - type: textarea
+    id: config
+    attributes:
+      label: assetflow.config.json
+      render: json
