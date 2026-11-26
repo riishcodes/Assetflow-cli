@@ -448,7 +448,7 @@ Breaking this shape is a **major** version. Adding an optional field is **minor*
 
 | # | Title | Decision recorded | Alternatives rejected (say why) |
 | ---: | :--- | :--- | :--- |
-| 0001 | Delete guard ordering | Verify-then-unlink, with re-`stat` | "Trust the encoder callback" (no evidence on disk); "delete before writing" (data loss) |
+| [0001](../docs/adr/0001-delete-guard-ordering.md) | Delete guard ordering | Verify-then-unlink, with re-`stat` | "Trust the encoder callback" (no evidence on disk); "delete before writing" (data loss) |
 | 0002 | Output naming | Suffix only on collision, case-folded key | Always suffix (breaks every existing path); hash suffix (unreviewable in diffs) |
 | 0003 | Cache fingerprint contents | tool + encoder + policy; exclude non-encoding options | Source hash only (the original bug); include everything (invalidates valid caches) |
 | 0004 | EXIF orientation | `.rotate()` + logical dimension swap before arithmetic | Strip orientation and let the browser fix it (browsers disagree, and the resize math is wrong) |
@@ -603,7 +603,7 @@ Each session is independently shippable. "Gate" = what must be true before the n
 | **2** | Contracts (~4h) `[x]` | `AssetFlowError` + `AF001…AF010`, exit codes 0/1/2/130, `--json` envelope with `schemaVersion`, SIGINT graceful stop, cache lock, deterministic ordering | `execa` asserts all four exit codes; concurrent runs stop losing cache entries |
 | **3** | The gate (~5h) [x] | `init` ratchet (total + p95), `check` with rules-as-data, per-path waivers, one idempotent PR comment via a composite Action, fork-safe permissions | A demo PR fails with a readable comment naming the file and the fix |
 | **4** | Proof (~4h) | `bench/` harness (200–300 CC0 images, 3 runs, cold/warm, bytes + SSIM + peak RSS, CSV committed); `npm run bench` regenerates the README table **and** `claims.json` | Numbers reproducible on a clean machine; README and site cite the CSV |
-| **5** | Judgment + release (~4h) | 3–5 ADRs (ICC policy, collision case-folding, no-plugin, atomic writes, exit codes), threat model, troubleshooting page, CHANGELOG with reasons, M1–M4 on the site, publish `1.2.1` then `1.3.0`, write-up | Nine-way CI green; tarball smoke test in CI; site and npm agree on version and numbers |
+| **5** | Judgment + release (~4h) [~] docs done, release blocked on an npm token | 3–5 ADRs (ICC policy, collision case-folding, no-plugin, atomic writes, exit codes), threat model, troubleshooting page, CHANGELOG with reasons, M1–M4 on the site, publish `1.2.1` then `1.3.0`, write-up | Nine-way CI green; tarball smoke test in CI; site and npm agree on version and numbers |
 
 **Rules for every session:** red test before fix · `npm run lint && npm test && npm run build` · one CHANGELOG line that says *why* · tick the checkbox in `TODO.md` and here · **commit within the session** (nothing sits uncommitted overnight) · no new dependency without a recorded reason.
 

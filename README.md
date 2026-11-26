@@ -403,7 +403,9 @@ It is pre-1.3 with a small test suite that specifically pins the data-loss paths
 
 Issues and PRs welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md); every change must keep `npm run lint && npm test && npm run build` green, and any change to file-writing behaviour needs a regression test.
 
-- Security policy: [SECURITY.md](SECURITY.md)
+- Security policy: [SECURITY.md](SECURITY.md) · [threat model](docs/threat-model.md)
+- Troubleshooting: [docs/troubleshooting.md](docs/troubleshooting.md)
+- Why the code looks like this: [decision records](docs/adr/README.md)
 - Support and commercial help: [SUPPORT.md](SUPPORT.md)
 - Trademark and branding: [TRADEMARK.md](TRADEMARK.md)
 - Third-party licenses: [NOTICE](NOTICE) (sharp is Apache-2.0)
